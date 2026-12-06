@@ -37,6 +37,13 @@
    $ miro -l <markdown file> | less -R
    ```
 
+## options
+
+ * -l, -less: for less mode( like `miro -l | less` )
+ * -p, -present: presentation mode(page by H1,H2)
+ * -s, -slide: slide mode (for marp and so on)(page by  <HR>)
+ * -g, -graphic_sixel: use graphic to sixel
+ * -i, -iterm2: use graphic to itram2
 
 ## samples
 

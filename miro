@@ -11,8 +11,6 @@ use File::Temp 'tempfile';
 use Data::Dumper;
 use Term::ReadKey;
 
-
-
 $use_TextVisualWidthPP = 1;
 $Text::VisualWidth::PP::EastAsian = 1;     # East asian ambigious width
 
@@ -67,8 +65,22 @@ $TERM_WIDTH       = `tput cols`;
 $TERM_HEIGHT      = `tput lines`;
 
 #options
-# -l -less : to use '|less -R'
-GetOptions('less' => \$opt_less, 'present' => \$opt_p, 'debug' => \$opt_debug, 'iterm2' => \$opt_iterm2, 'sixel' => \$opt_sixel);
+GetOptions('less' => \$opt_less, 'present' => \$opt_p, 'slide' => \$opt_s,
+           'debug' => \$opt_debug,
+           'iterm2' => \$opt_iterm2, #'graphic_sixel' => \$opt_sixel,
+           'help' => \$opt_help);
+#
+if ($opt_help) {
+    print STDERR << "END";
+usage: miro <options> <markdown>
+ -l, -less: for less mode( like 'miro -l | less' )
+ -p, -present: presentation mode(page by H1,H2)
+ -s, -slide: slide mode (for marp and so on)(page by  <HR>)
+ -g, -graphic_sixel: use graphic to sixel
+ -i, -iterm2: use graphic to itram2
+END
+    exit 1;
+}
 
 # test tty
 if (!$opt_less && ! -t STDOUT) {
@@ -76,10 +88,12 @@ if (!$opt_less && ! -t STDOUT) {
     exit 1;
 }
 
-if ($opt_p) {
+
+if ($opt_p || $opt_s) {
     ReadMode 4;         # Key Input mode
     print "\x1b[2J";    # Clear all screen
     print "\x1b[1;1H";  # move left top
+    print "\x1b[?25l";  # hide cursor
 }
 
 foreach $infile (@ARGV) {
@@ -92,39 +106,30 @@ foreach $infile (@ARGV) {
         $lines[$i] =~ s/\n$//;
     }
 
-    if (! $opt_p) {
+    if ($opt_p) { # presentation mode(H1, H2)
+        my $p = &parse_page(\@lines);
+        my @pages = @$p;
+
+        &show_page(@pages);
+
+    } elsif ($opt_s) {                        # presentation mode <HR>
+        my $s = &parse_slide(\@lines);
+        my @pages = @$s;
+
+        &show_page(@pages);
+
+    } else {                                  # normal mode
         $Buffer = "";
         @dest = &parse_markdown($TERM_WIDTH - 4, 4, \@lines);
         foreach $l (@dest) {
             print "$l\n";
         }
-    } else {  # presentation mode
-        my $p = &parse_page(\@lines);
-        my @pages = @$p;
-
-        for (my $i = 0; $i <= $#pages; $i++) {
-            my $p =  $pages[$i];
-            my @lines = @$p;
-            foreach my $l (@lines) {
-                print "$l\n";
-            }
-            my $key = &wait_key();
-            if ($key eq "q") {
-                last;
-            } elsif ($key eq "p" ||
-                     $key eq "Left") {
-                if ($i > 0) {
-                    $i -= 2;
-                }
-            }
-            print "\x1b[2J";    # Clear all screen
-            print "\x1b[1;1H";  # move left top
-        }
     }
 
 }
 
-if ($opt_p) {
+if ($opt_p || $opt_s) {
+    print "\x1b[?25h";  # show
     ReadMode 0;
 }
 
@@ -151,7 +156,7 @@ sub wait_key {
     return $key;
 }
 
-
+# parse page by H1,H2
 sub parse_page {
     my ($lines) = @_;
     my @line = @$lines;
@@ -166,7 +171,7 @@ sub parse_page {
                  @content = ();
             }
             push @content, $line[$i];
-        } elsif ($line[$i+1] =~/^\s*\=+\s*$/) {                # Header ==
+        } elsif ($line[$i] !~ /^\s*$/ && $line[$i+1] =~/^\s*\=+\s*$/) {                # Header ==
             if (@content) {
                 my @c = &parse_markdown($TERM_WIDTH - 4, 4, \@content);
                 push @pages, \@c;
@@ -175,7 +180,7 @@ sub parse_page {
             push @content, $line[$i];
             $i++;
             push @content, $line[$i];
-        } elsif ($line[$i+1] =~/^\s*-+\s*$/) {                 # Header --
+        } elsif ($line[$i] !~ /^\s*$/ && $line[$i+1] =~/^\s*-+\s*$/) {                 # Header --
             if (@content) {
                 my @c = &parse_markdown($TERM_WIDTH - 4, 4, \@content);
                 push @pages, \@c;
@@ -198,6 +203,40 @@ sub parse_page {
     return \@pages;
 }
 
+# parse page by <HR>
+sub parse_slide {
+    my ($lines) = @_;
+    my @line = @$lines;
+    my @pages = ();
+    my @context = ();
+
+    for (my $i = 0; $i <= $#line; $i++) {
+        if ($line[$i] =~ /^\s*$/ &&
+            $line[$i+1] =~ /^\s*---/ && $line[$i+1] !~ /\|/) {     # bar
+
+            if (@content) {
+                 my @c = &parse_markdown($TERM_WIDTH - 4, 4, \@content);
+                 push @pages, \@c;
+                 @content = ();
+            }
+            $i++;
+            while ($line[$i+1] =~ /^\s*$/) {
+                $i++;
+            }
+        } else {                                               # content
+            push @content, $line[$i];
+        }
+    }
+    if (@content) {
+        my @c = &parse_markdown($TERM_WIDTH - 4, 4, \@content);
+        push @pages, \@c;
+        @content = ();
+    }
+
+    return \@pages;
+}
+
+# parse normal
 sub parse_markdown {
     my ($width, $pad, $lines) = @_;
     my @line = @$lines;
@@ -349,12 +388,12 @@ sub parse_markdown {
             foreach $l (@sub_line) {
                 push @dest, "$pad_s$space$l";
             }
-        } elsif ($l =~ /^\s*---/ && $l !~ /\|/) {     # bar
+        } elsif ($l =~ /^\s*---/ && $l !~ /\|/) {                # bar
             $Buffer && push @dest, &add_pad($pad, &buffer_flush());
             my $bar = " " x ($width + $pad);
             my $color = &get_grey(8);
             push @dest, "$COLOR_UNDERLINE$color$bar$COLOR_RESET\n";
-        } elsif ($l =~ /\|/) {                                 # table
+        } elsif ($l =~ /\|/) {                                  # table
             my @table, @l, @witdh, @lr;
             my $c = 0, $max_column = 0;
             my $head = -1;
@@ -458,6 +497,34 @@ sub parse_markdown {
     $Buffer && push @dest, &add_pad($pad, &buffer_flush());
 
     return @dest;
+}
+
+
+# show page and control
+sub show_page
+{
+    my @pages = @_;
+    for (my $i = 0; $i <= $#pages; $i++) {
+        my $p =  $pages[$i];
+        my @lines = @$p;
+        foreach my $l (@lines) {
+            print "$l\n";
+        }
+        my $key = &wait_key();
+        if ($key eq "q") {
+            last;
+        } elsif ($key eq "p" ||
+                 $key eq "Left") {
+            print "previous page\n";
+            if ($i > 0) {
+                $i -= 2;
+            } else {
+                $i--;
+            }
+        }
+        print "\x1b[2J";    # Clear all screen
+        print "\x1b[1;1H";  # move left top
+    }
 }
 
 
