@@ -546,16 +546,18 @@ sub output_header {
     $text = &inner_context($text);
 
     if ($l == 1) {
-        my $bg = &get_bcolor256(1,1, 0);
-        $text .= " " x ($width - &width_str($text));
-        return  "$bg$COLOR_BOLD$text$COLOR_RESET";
+        my $w = &width_str($text);
+        my $p = " " x (($width - $w) / 2);
+        my $n = " " x ($width - $w - (($width - $w) / 2));
+
+        return  "$COLOR_BG_LYELLOW$COLOR_FG_BLACK$COLOR_BOLD$p$text$n$COLOR_RESET";
     } elsif ($l == 2) {
-        $text .= " " x ($width - &width_str($text));
-        return "$COLOR_UNDERLINE$COLOR_BOLD$COLOR_FG_LYELLOW$text$COLOR_RESET";
+        $text .= " " x ($width - &width_str($text) - 2);
+        return "$COLOR_BG_LYELLOW $COLOR_RESET$COLOR_UNDERLINE$COLOR_BOLD$COLOR_FG_LYELLOW $text$COLOR_RESET";
     } elsif ($l == 3) {
-        return "$COLOR_BOLD$COLOR_FG_LYELLOW$text$COLOR_RESET";
+        return "  $COLOR_BOLD$COLOR_FG_LYELLOW$text$COLOR_RESET";
     }
-    return "$COLOR_FG_LYELLOW$text$COLOR_RESET";
+    return "    $COLOR_FG_LYELLOW$text$COLOR_RESET";
 }
 
 sub print_indent {
