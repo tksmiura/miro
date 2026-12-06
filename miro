@@ -393,7 +393,7 @@ sub parse_markdown {
             my $bar = " " x ($width + $pad);
             my $color = &get_grey(8);
             push @dest, "$COLOR_UNDERLINE$color$bar$COLOR_RESET\n";
-        } elsif ($l =~ /\|/) {                                  # table
+        } elsif ($l =~ /\|/ && $line[$i+1] =~ /[-|:\s]/) {                                  # table
             my @table, @l, @witdh, @lr;
             my $c = 0, $max_column = 0;
             my $head = -1;
