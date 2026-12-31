@@ -633,9 +633,9 @@ sub indent_offset {
 
 sub output_code {
     my ($lines, $min_indent, $width, $lang) = @_;
-    my $l, $pre_seq, @dest, $ext;
+    my ($l, $pre_seq, $ext, @dest);
 
-    if ($lang =~ /[cC]/) {
+    if ($lang =~ /^\s*(?:c|cc|cpp|c\+\+|cxx)(?:\s|$)/i) {
         $ext = ".c";
     } elsif ($lang =~ /perl/) {
         $ext = ".pl";
@@ -644,20 +644,25 @@ sub output_code {
     } elsif ($lang =~ /python/) {
         $ext = ".py";
     }
-    if ($ext) {
-        my ($tempfh, $tempfile) = tempfile(SUFFIX => $ext);
+    my $highlighter = '/usr/share/source-highlight/src-hilite-lesspipe.sh';
+    if ($ext && -x $highlighter) {
+        my ($tempfh, $tempfile) = tempfile(SUFFIX => $ext, UNLINK => 1);
         binmode $tempfh, ":utf8";
-        @dest = ();
-        foreach $l (@$lines) {
+        foreach my $line (@$lines) {
+            $l = $line;
             if (length($l) > $min_indent) {
                 $l = substr($l, $min_indent);
             }
             $l .= " " x ($width - &width_str($l) - 4);
             print $tempfh "$l\n";
         }
-        close $tempfh;
-        @dest = `/usr/share/source-highlight/src-hilite-lesspipe.sh $tempfile`;
-        chop(@dest);
+        if (close($tempfh) && open(my $pipe, '-|', $highlighter, $tempfile)) {
+            @dest = <$pipe>;
+            @dest = () unless close $pipe;
+        }
+    }
+    if (@dest) {
+        chomp(@dest);
         $pre_seq = &get_bgrey(3);
         for (my $i; $i < @dest; $i++) {
             my $ll = decode("utf8", $dest[$i]);
@@ -665,7 +670,6 @@ sub output_code {
             $dest[$i] = "$pre_seq$ll$COLOR_RESET";
         }
     } else {
-        @dest = ();
         foreach $l (@$lines) {
             if (length($l) > $min_indent) {
                 $l = substr($l, $min_indent);
